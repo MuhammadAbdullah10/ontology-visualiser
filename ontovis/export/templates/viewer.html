@@ -1011,7 +1011,9 @@ window.__ONTOLOGY_PAYLOAD__ = null;
             (rel.origin === "restriction"
               ? 'Read from an <code style="font-family:var(--mono)">owl:Restriction</code> on ' + esc(source.label) + '.'
               : (isSub ? 'Asserted with <code style="font-family:var(--mono)">rdfs:subClassOf</code>.'
-                       : 'Asserted with <code style="font-family:var(--mono)">rdfs:domain</code> / <code style="font-family:var(--mono)">rdfs:range</code>.')) +
+                       : (rel.origin === "domain_includes"
+                          ? 'Asserted with <code style="font-family:var(--mono)">dcam:domainIncludes</code> / <code style="font-family:var(--mono)">dcam:rangeIncludes</code>.'
+                          : 'Asserted with <code style="font-family:var(--mono)">rdfs:domain</code> / <code style="font-family:var(--mono)">rdfs:range</code>.'))) +
             '</p>';
     html += '<div class="row"><button class="btn" data-goto="' + esc(rel.source) + '">' + esc(source.label) + '</button>' +
             '<button class="btn" data-goto="' + esc(rel.target) + '">' + esc(target.label) + '</button></div>';

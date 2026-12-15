@@ -102,6 +102,12 @@ Using the bundled `examples/valuation.ttl`:
 `rdfs:domain`/`rdfs:range` on any object property, every relationship expressed
 as an `owl:Restriction` — and produces an equally complete graph.
 
+`examples/research_catalogue_dcam.ttl` uses a third style: no `rdfs:domain` or
+`rdfs:range` at all, only `dcam:domainIncludes` / `dcam:rangeIncludes`, often
+with several values each. It opens as 10 classes joined by 12 property edges
+and 5 subclass links. Selecting an edge reports that it was asserted with
+`dcam:domainIncludes` / `dcam:rangeIncludes`.
+
 ## 4. Project structure
 
 ```
@@ -110,7 +116,8 @@ ontology-visualiser/
 ├── requirements.txt / requirements-dev.txt
 ├── examples/
 │   ├── valuation.ttl                   domain/range modelling style
-│   └── manufacturing.ttl               restriction-based modelling style
+│   ├── manufacturing.ttl               restriction-based modelling style
+│   └── research_catalogue_dcam.ttl     dcam:domainIncludes/rangeIncludes style
 ├── ontovis/
 │   ├── cli.py                          headless export + path queries
 │   ├── parsing/
@@ -152,11 +159,24 @@ datatype property, a class range makes it an object property, and no range at
 all defaults to datatype (the conservative choice, because it never invents
 class-to-class edges). `owl:AnnotationProperty` is metadata and is skipped.
 
+**Domains and ranges** can be stated either with `rdfs:domain` / `rdfs:range`
+or with the looser "includes" predicates used by DCMI-style vocabularies:
+`dcam:domainIncludes` / `dcam:rangeIncludes`
+(`http://purl.org/dc/dcam/`), and the schema.org equivalents
+`schema:domainIncludes` / `schema:rangeIncludes` (both `http://` and
+`https://`). The two styles can be mixed, even on a single property. Each
+`…Includes` value counts as a possible domain or range, so a property with
+three `domainIncludes` values produces three edges. A term that has a
+domain or range but no `rdf:type` is still recognised as a property, and the
+classes it points at are recognised as classes, even if they are never
+declared.
+
 **Relations** are derived two ways:
 
 | Source in the TTL | Becomes |
 |---|---|
 | `:p rdfs:domain :A ; rdfs:range :B` | `A --p--> B` |
+| `:p dcam:domainIncludes :A ; dcam:rangeIncludes :B , :C` | `A --p--> B`, `A --p--> C` |
 | `:A rdfs:subClassOf :B` | `A ⇢ B` (subclass) |
 | `:A rdfs:subClassOf [ owl:onProperty :p ; owl:someValuesFrom :B ]` | `A --p--> B`, marked as restriction-derived |
 
@@ -172,7 +192,7 @@ subClassOf [onProperty calibratedTo; someValuesFrom FundingRound]` means
 Backsolve is linked to FundingRound by a property — it does not make
 FundingRound a superclass, and treating it as one would fabricate a hierarchy.
 
-**Attributes** attach to their `rdfs:domain` class, carrying their range for
+**Attributes** attach to their `rdfs:domain` (or `dcam:domainIncludes`) class, carrying their range for
 display (`revenue : xsd:decimal`). If no range is declared, only the name is
 shown — nothing is invented. Attributes are then propagated down subclass
 chains and tagged with the class that declared them, so **Company** shows
@@ -300,7 +320,7 @@ readers.
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q                                   # 29 checks: parsing, paths, export
+pytest -q                                   # 38 checks: parsing, paths, export
 
 npm install jsdom vis-network
 python -m ontovis.cli examples/valuation.ttl -o /tmp/viewer.html

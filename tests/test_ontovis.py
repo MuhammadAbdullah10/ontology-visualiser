@@ -275,3 +275,108 @@ def test_export_escapes_script_terminators():
 def test_embedded_flag_hides_the_save_button(ontology):
     assert '"embedded":true' in render_html(ontology, embedded=True)
     assert '"embedded":false' in render_html(ontology, embedded=False)
+
+
+# --------------------------------------------------------------------- #
+# dcam:domainIncludes / dcam:rangeIncludes
+# --------------------------------------------------------------------- #
+RC = "http://example.org/research-catalogue#"
+
+
+@pytest.fixture(scope="module")
+def dcam_ontology():
+    return parse_ontology(EXAMPLES / "research_catalogue_dcam.ttl")
+
+
+def test_dcam_example_is_fully_connected(dcam_ontology):
+    stats = dcam_ontology.statistics
+    assert stats.classes == 10
+    assert stats.object_properties == 7
+    assert stats.datatype_properties == 7
+    assert stats.subclass_relations == 5
+    assert stats.object_relations == 12
+    assert dcam_ontology.unattached_properties == []
+
+
+def test_dcam_repeated_includes_give_one_edge_per_value(dcam_ontology):
+    produced_by = {
+        (r.source, r.target) for r in dcam_ontology.relations if r.label == "producedBy"
+    }
+    assert produced_by == {
+        (RC + "Publication", RC + "Project"),
+        (RC + "Dataset", RC + "Project"),
+        (RC + "Software", RC + "Project"),
+    }
+    creator_targets = {r.target for r in dcam_ontology.relations if r.label == "creator"}
+    assert creator_targets == {RC + "Person", RC + "Organisation"}
+
+
+def test_dcam_edges_are_tagged_with_their_origin(dcam_ontology):
+    object_edges = [
+        r for r in dcam_ontology.relations if r.kind is RelationKind.OBJECT_PROPERTY
+    ]
+    assert object_edges
+    assert all(r.origin is RelationOrigin.DOMAIN_INCLUDES for r in object_edges)
+
+
+def test_dcam_attributes_attach_with_their_range(dcam_ontology):
+    software = dcam_ontology.classes[RC + "Software"]
+    by_label = {p.label: p for p in software.datatype_properties}
+    assert by_label["version"].range_label == "xsd:string"
+    assert by_label["issued"].range_label == "xsd:date"
+    person = dcam_ontology.classes[RC + "Person"]
+    name = next(p for p in person.datatype_properties if p.label == "name")
+    assert name.inherited_from == RC + "Agent"
+
+
+def test_dcam_path_finding(dcam_ontology):
+    route = PathFinder(dcam_ontology).shortest_path(RC + "Software", RC + "Grant")
+    assert route is not None
+    assert [step.relation.label for step in route.steps] == ["producedBy", "fundedBy"]
+
+
+@pytest.mark.parametrize(
+    "domain_pred, range_pred, prefix",
+    [
+        ("dcam:domainIncludes", "dcam:rangeIncludes", "@prefix dcam: <http://purl.org/dc/dcam/> ."),
+        ("schema:domainIncludes", "schema:rangeIncludes", "@prefix schema: <http://schema.org/> ."),
+        ("schema:domainIncludes", "schema:rangeIncludes", "@prefix schema: <https://schema.org/> ."),
+    ],
+)
+def test_includes_predicates_work_without_any_type_or_class_declaration(
+    domain_pred, range_pred, prefix
+):
+    # Untyped property, undeclared classes: everything is inferred from the
+    # includes statements alone.
+    turtle = f"""
+    {prefix}
+    @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+    @prefix ex:  <http://example.org/lib#> .
+    ex:writtenBy {domain_pred} ex:Book ; {range_pred} ex:Author .
+    ex:title     {domain_pred} ex:Book ; {range_pred} xsd:string .
+    """
+    ontology = parse_ontology(turtle)
+    assert set(ontology.class_labels().values()) == {"Book", "Author"}
+    [edge] = ontology.relations
+    assert edge.label == "writtenBy"
+    assert (edge.source, edge.target) == ("http://example.org/lib#Book", "http://example.org/lib#Author")
+    book = ontology.classes["http://example.org/lib#Book"]
+    assert [p.label for p in book.datatype_properties] == ["title"]
+
+
+def test_rdfs_and_dcam_can_be_mixed_on_one_property():
+    turtle = """
+    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    @prefix owl:  <http://www.w3.org/2002/07/owl#> .
+    @prefix dcam: <http://purl.org/dc/dcam/> .
+    @prefix ex:   <http://example.org/m#> .
+    ex:A a owl:Class . ex:B a owl:Class . ex:C a owl:Class .
+    ex:p a owl:ObjectProperty ; rdfs:domain ex:A ; rdfs:range ex:B ;
+         dcam:rangeIncludes ex:B , ex:C .
+    """
+    ontology = parse_ontology(turtle)
+    edges = {(r.target.rsplit("#", 1)[1], r.origin) for r in ontology.relations}
+    assert edges == {
+        ("B", RelationOrigin.DOMAIN_RANGE),
+        ("C", RelationOrigin.DOMAIN_INCLUDES),
+    }

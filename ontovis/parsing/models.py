@@ -30,6 +30,7 @@ class RelationOrigin(str, Enum):
     """
 
     DOMAIN_RANGE = "domain_range"          # rdfs:domain / rdfs:range
+    DOMAIN_INCLUDES = "domain_includes"    # dcam:domainIncludes / dcam:rangeIncludes
     RESTRICTION = "restriction"            # owl:Restriction on a class
     ASSERTED = "asserted"                  # rdfs:subClassOf triple
 

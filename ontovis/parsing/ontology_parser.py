@@ -11,7 +11,12 @@ different styles, so instead of assuming one shape we collect evidence:
 * **Properties** come from ``owl:ObjectProperty`` / ``owl:DatatypeProperty``
   declarations, and bare ``rdf:Property`` declarations are classified by
   looking at their range (literal-ish range -> datatype property).
-* **Relations** are read from ``rdfs:domain``/``rdfs:range`` *and* from
+* **Domains and ranges** are read from ``rdfs:domain``/``rdfs:range`` and
+  equally from ``dcam:domainIncludes``/``dcam:rangeIncludes`` (and the
+  schema.org ``domainIncludes``/``rangeIncludes`` equivalents).  Every value
+  of an "includes" predicate is one possible domain or range, so each one
+  produces its own relation.
+* **Relations** are read from those domains/ranges *and* from
   ``owl:Restriction`` blocks, because many ontologies express "Company has a
   Valuation" only as a restriction.
 * Class expressions (``owl:unionOf`` / ``owl:intersectionOf``) are unfolded so
@@ -64,6 +69,24 @@ _RESTRICTION_FILLERS: tuple[tuple[URIRef, str], ...] = (
     (OWL.onClass, "qualified cardinality"),
     (OWL.hasValue, "has value"),
     (OWL.onDataRange, "qualified cardinality"),
+)
+
+# Predicates that state a property's domain or range.  ``rdfs:domain`` /
+# ``rdfs:range`` are the standard ones; the DCMI Abstract Model and schema.org
+# "includes" predicates are the looser alternatives used by many vocabularies
+# (DCMI Terms, schema.org, application profiles).
+_DCAM = "http://purl.org/dc/dcam/"
+_DOMAIN_PREDICATES: tuple[URIRef, ...] = (
+    RDFS.domain,
+    URIRef(_DCAM + "domainIncludes"),
+    URIRef("http://schema.org/domainIncludes"),
+    URIRef("https://schema.org/domainIncludes"),
+)
+_RANGE_PREDICATES: tuple[URIRef, ...] = (
+    RDFS.range,
+    URIRef(_DCAM + "rangeIncludes"),
+    URIRef("http://schema.org/rangeIncludes"),
+    URIRef("https://schema.org/rangeIncludes"),
 )
 
 _LABEL_PREDICATES: tuple[URIRef, ...] = (
@@ -148,8 +171,8 @@ class OntologyParser:
             prefix: str(uri) for prefix, uri in graph.namespaces() if prefix
         }
 
-        class_uris = self._collect_classes(graph)
         object_props, datatype_props = self._classify_properties(graph)
+        class_uris = self._collect_classes(graph, object_props, datatype_props)
 
         ontology = Ontology(
             namespaces=self._namespaces,
@@ -203,7 +226,7 @@ class OntologyParser:
                     curie=self._curie(prop),
                     kind="object",
                     comment=self._comment_for(prop),
-                    reason="No rdfs:domain/rdfs:range pointing at known classes",
+                    reason="No domain/range (rdfs:domain/range or dcam:domainIncludes/rangeIncludes) pointing at known classes",
                 )
             )
         for prop in sorted(datatype_props - attached_datatype_props, key=str):
@@ -214,7 +237,7 @@ class OntologyParser:
                     curie=self._curie(prop),
                     kind="datatype",
                     comment=self._comment_for(prop),
-                    reason="No rdfs:domain declared",
+                    reason="No rdfs:domain or dcam:domainIncludes declared",
                 )
             )
 
@@ -234,7 +257,12 @@ class OntologyParser:
     # ------------------------------------------------------------------ #
     # Class collection
     # ------------------------------------------------------------------ #
-    def _collect_classes(self, graph: Graph) -> set[URIRef]:
+    def _collect_classes(
+        self,
+        graph: Graph,
+        object_props: set[URIRef],
+        datatype_props: set[URIRef],
+    ) -> set[URIRef]:
         candidates: set[URIRef] = set()
 
         for class_type in (OWL.Class, RDFS.Class):
@@ -248,15 +276,17 @@ class OntologyParser:
                 if isinstance(term, URIRef):
                     candidates.add(term)
 
-        # Domains and ranges of object properties are classes.
-        for prop in graph.subjects(RDF.type, OWL.ObjectProperty):
-            for predicate in (RDFS.domain, RDFS.range):
-                for term in graph.objects(prop, predicate):
-                    candidates.update(self._expand_class_expression(term))
+        # Domains and ranges of object properties are classes.  This covers
+        # owl:ObjectProperty and rdf:Property classified as object-valued.
+        for prop in object_props:
+            for term in self._domain_terms(graph, prop):
+                candidates.update(self._expand_class_expression(term))
+            for term in self._range_terms(graph, prop):
+                candidates.update(self._expand_class_expression(term))
 
         # Domains of datatype properties are classes too.
-        for prop in graph.subjects(RDF.type, OWL.DatatypeProperty):
-            for term in graph.objects(prop, RDFS.domain):
+        for prop in datatype_props:
+            for term in self._domain_terms(graph, prop):
                 candidates.update(self._expand_class_expression(term))
 
         # Restrictions point at classes via their fillers.
@@ -279,11 +309,24 @@ class OntologyParser:
             p for p in graph.subjects(RDF.type, OWL.DatatypeProperty) if isinstance(p, URIRef)
         }
 
-        # Bare rdf:Property declarations: classify by range.
-        for prop in graph.subjects(RDF.type, RDF.Property):
-            if not isinstance(prop, URIRef) or prop in object_props or prop in datatype_props:
+        # Bare rdf:Property declarations -- and terms that are given a domain
+        # or range without any type declaration at all -- are classified by
+        # their range.
+        untyped: set[Node] = set(graph.subjects(RDF.type, RDF.Property))
+        for predicate in _DOMAIN_PREDICATES + _RANGE_PREDICATES:
+            untyped.update(graph.subjects(predicate, None))
+        annotation_like = {
+            p for p in graph.subjects(RDF.type, OWL.AnnotationProperty) if isinstance(p, URIRef)
+        }
+        for prop in untyped:
+            if (
+                not isinstance(prop, URIRef)
+                or prop in object_props
+                or prop in datatype_props
+                or prop in annotation_like
+            ):
                 continue
-            ranges = list(graph.objects(prop, RDFS.range))
+            ranges = list(self._range_terms(graph, prop))
             if any(self._is_datatype(r) for r in ranges):
                 datatype_props.add(prop)
             elif ranges:
@@ -304,6 +347,26 @@ class OntologyParser:
     # ------------------------------------------------------------------ #
     # Relations
     # ------------------------------------------------------------------ #
+    @staticmethod
+    def _domain_terms(graph: Graph, prop: Node) -> list[Node]:
+        """All declared domains: rdfs:domain plus the *domainIncludes variants."""
+        seen: list[Node] = []
+        for predicate in _DOMAIN_PREDICATES:
+            for term in graph.objects(prop, predicate):
+                if term not in seen:
+                    seen.append(term)
+        return seen
+
+    @staticmethod
+    def _range_terms(graph: Graph, prop: Node) -> list[Node]:
+        """All declared ranges: rdfs:range plus the *rangeIncludes variants."""
+        seen: list[Node] = []
+        for predicate in _RANGE_PREDICATES:
+            for term in graph.objects(prop, predicate):
+                if term not in seen:
+                    seen.append(term)
+        return seen
+
     def _subclass_relations(self, graph: Graph, class_uris: set[URIRef]) -> list[Relation]:
         relations: list[Relation] = []
         for child, parent in graph.subject_objects(RDFS.subClassOf):
@@ -327,18 +390,31 @@ class OntologyParser:
     ) -> list[Relation]:
         domains = [
             d
-            for term in graph.objects(prop, RDFS.domain)
+            for term in self._domain_terms(graph, prop)
             for d in self._expand_class_expression(term)
             if d in class_uris
         ]
         ranges = [
             r
-            for term in graph.objects(prop, RDFS.range)
+            for term in self._range_terms(graph, prop)
             for r in self._expand_class_expression(term)
             if r in class_uris
         ]
         if not domains or not ranges:
             return []
+
+        # Remember which ends were stated with plain rdfs:domain / rdfs:range,
+        # so the viewer can say truthfully where an edge came from.
+        strict_domains = {
+            d
+            for term in graph.objects(prop, RDFS.domain)
+            for d in self._expand_class_expression(term)
+        }
+        strict_ranges = {
+            r
+            for term in graph.objects(prop, RDFS.range)
+            for r in self._expand_class_expression(term)
+        }
 
         label = self._label_for(prop)
         curie = self._curie(prop)
@@ -350,10 +426,14 @@ class OntologyParser:
                 label=label,
                 uri=str(prop),
                 curie=curie,
-                origin=RelationOrigin.DOMAIN_RANGE,
+                origin=(
+                    RelationOrigin.DOMAIN_RANGE
+                    if domain in strict_domains and range_ in strict_ranges
+                    else RelationOrigin.DOMAIN_INCLUDES
+                ),
             )
-            for domain in domains
-            for range_ in ranges
+            for domain in dict.fromkeys(domains)
+            for range_ in dict.fromkeys(ranges)
         ]
 
     def _restriction_relations(
@@ -483,7 +563,7 @@ class OntologyParser:
             attached.add(prop)
 
         for prop in sorted(datatype_props, key=str):
-            for term in graph.objects(prop, RDFS.domain):
+            for term in self._domain_terms(graph, prop):
                 for domain in self._expand_class_expression(term):
                     if domain in class_uris:
                         add(domain, prop)
@@ -504,7 +584,7 @@ class OntologyParser:
         The parser never invents a datatype: a property with no declared range
         is shown by name only.
         """
-        for term in graph.objects(prop, RDFS.range):
+        for term in self._range_terms(graph, prop):
             if isinstance(term, URIRef):
                 return str(term), self._curie(term)
             if isinstance(term, BNode):
