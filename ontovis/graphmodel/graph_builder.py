@@ -48,7 +48,8 @@ def build_search_index(ontology: Ontology) -> list[dict[str, Any]]:
     """Flat, pre-computed index so search stays instant in the browser.
 
     Each entry carries the *action target* the viewer needs: a class URI, a
-    relation id, or an attribute node id plus its owning class.
+    relation id, or an attribute / enumeration-value node id plus its owning
+    class.
     """
     entries: list[dict[str, Any]] = []
 
@@ -100,6 +101,19 @@ def build_search_index(ontology: Ontology) -> list[dict[str, Any]]:
                     "detail": f"{cls.label}"
                     + (f" · {prop.range_label}" if prop.range_label else ""),
                     "target": f"{cls.uri}|dt|{prop.uri}",
+                    "owner": cls.uri,
+                }
+            )
+
+    for cls in ontology.sorted_classes():
+        for value in cls.enum_values:
+            entries.append(
+                {
+                    "kind": "enumValue",
+                    "label": value.label,
+                    "curie": value.curie,
+                    "detail": f"value of {cls.label}",
+                    "target": f"{cls.uri}|enum|{value.key}",
                     "owner": cls.uri,
                 }
             )

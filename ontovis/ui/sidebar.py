@@ -79,6 +79,7 @@ def _render_statistics(state: AppState) -> None:
         ("Object properties", stats.object_properties),
         ("Datatype properties", stats.datatype_properties),
         ("Subclass relations", stats.subclass_relations),
+        ("Enumeration values", stats.enum_values),
         ("Total relationships", stats.total_relationships),
     ]
     st.markdown(

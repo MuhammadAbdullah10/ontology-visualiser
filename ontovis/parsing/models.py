@@ -64,6 +64,34 @@ class DatatypeProperty:
         }
 
 
+@dataclass(frozen=True)
+class EnumValue:
+    """One permitted value of an enumerated class.
+
+    Found either in an ``owl:oneOf`` list on the class (``source="oneOf"``) or
+    as a named individual typed with the class (``source="individual"``),
+    which is how DCAM / schema.org style vocabularies write enumerations.
+    ``uri`` is ``None`` for a literal listed in ``owl:oneOf``.
+    """
+
+    key: str                               # URI, or the literal's lexical form
+    label: str
+    curie: str
+    uri: Optional[str] = None
+    comment: Optional[str] = None
+    source: str = "individual"             # "individual" | "oneOf"
+
+    def to_dict(self, owner_uri: str) -> dict[str, Any]:
+        return {
+            "id": f"{owner_uri}|enum|{self.key}",
+            "uri": self.uri,
+            "label": self.label,
+            "curie": self.curie,
+            "comment": self.comment,
+            "source": self.source,
+        }
+
+
 @dataclass
 class OntologyClass:
     """An owl:Class / rdfs:Class node."""
@@ -73,6 +101,11 @@ class OntologyClass:
     curie: str
     comment: Optional[str] = None
     datatype_properties: list[DatatypeProperty] = field(default_factory=list)
+    enum_values: list[EnumValue] = field(default_factory=list)
+
+    @property
+    def is_enumeration(self) -> bool:
+        return bool(self.enum_values)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -82,6 +115,7 @@ class OntologyClass:
             "curie": self.curie,
             "comment": self.comment,
             "datatypes": [d.to_dict(self.uri) for d in self.datatype_properties],
+            "enums": [e.to_dict(self.uri) for e in self.enum_values],
         }
 
 
@@ -150,6 +184,8 @@ class OntologyStatistics:
     datatype_properties: int = 0
     subclass_relations: int = 0
     object_relations: int = 0
+    enumerations: int = 0                  # classes that have enum values
+    enum_values: int = 0
 
     @property
     def total_relationships(self) -> int:
@@ -162,6 +198,8 @@ class OntologyStatistics:
             "datatypeProperties": self.datatype_properties,
             "subclassRelations": self.subclass_relations,
             "objectRelations": self.object_relations,
+            "enumerations": self.enumerations,
+            "enumValues": self.enum_values,
             "totalRelationships": self.total_relationships,
         }
 
@@ -228,6 +266,8 @@ class Ontology:
             datatype_properties=len(self.datatype_property_uris()),
             subclass_relations=len(self.relations_of_kind(RelationKind.SUBCLASS_OF)),
             object_relations=len(self.relations_of_kind(RelationKind.OBJECT_PROPERTY)),
+            enumerations=sum(1 for c in self.classes.values() if c.enum_values),
+            enum_values=sum(len(c.enum_values) for c in self.classes.values()),
         )
 
 

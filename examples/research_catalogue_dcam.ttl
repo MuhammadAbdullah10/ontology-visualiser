@@ -26,6 +26,28 @@ rc:Software     a rdfs:Class ; rdfs:label "Software"@en ; rdfs:subClassOf rc:Out
 rc:Grant        a rdfs:Class ; rdfs:label "Grant"@en .
 rc:Licence      a rdfs:Class ; rdfs:label "Licence"@en .
 
+# ----------------------------------------------------------- enumerations
+# DCAM / schema.org style: the values are individuals typed with the class.
+rc:PublicationStatus a rdfs:Class ;
+    rdfs:label "Publication Status"@en ;
+    rdfs:comment "Where a publication is in its lifecycle."@en .
+rc:Draft     a rc:PublicationStatus ; rdfs:label "Draft"@en .
+rc:Preprint  a rc:PublicationStatus ; rdfs:label "Preprint"@en .
+rc:InReview  a rc:PublicationStatus ; rdfs:label "In review"@en .
+rc:Published a rc:PublicationStatus ; rdfs:label "Published"@en .
+rc:Retracted a rc:PublicationStatus ; rdfs:label "Retracted"@en ;
+    rdfs:comment "Withdrawn after publication."@en .
+
+# OWL style: a closed list with owl:oneOf (order is kept).
+rc:AccessLevel a rdfs:Class ;
+    rdfs:label "Access Level"@en ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:oneOf ( rc:Open rc:Embargoed rc:Restricted rc:Closed ) ] .
+rc:Open       rdfs:label "Open"@en .
+rc:Embargoed  rdfs:label "Embargoed"@en .
+rc:Restricted rdfs:label "Restricted"@en .
+rc:Closed     rdfs:label "Closed"@en .
+
 # ------------------------------------------------ relationships (objects)
 rc:creator a rdf:Property ;
     rdfs:label "creator"@en ;
@@ -61,6 +83,16 @@ rc:cites a rdf:Property ;
     rdfs:label "cites"@en ;
     dcam:domainIncludes rc:Publication ;
     dcam:rangeIncludes  rc:Output .
+
+rc:status a rdf:Property ;
+    rdfs:label "status"@en ;
+    dcam:domainIncludes rc:Publication ;
+    dcam:rangeIncludes  rc:PublicationStatus .
+
+rc:accessLevel a rdf:Property ;
+    rdfs:label "accessLevel"@en ;
+    dcam:domainIncludes rc:Dataset , rc:Software ;
+    dcam:rangeIncludes  rc:AccessLevel .
 
 # ------------------------------------------------ attributes (literals)
 rc:title a rdf:Property ;

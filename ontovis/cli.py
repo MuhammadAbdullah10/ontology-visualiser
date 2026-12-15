@@ -88,6 +88,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Object properties:    {stats.object_properties}")
         print(f"Datatype properties:  {stats.datatype_properties}")
         print(f"Subclass relations:   {stats.subclass_relations}")
+        if stats.enumerations:
+            print(f"Enumerations:         {stats.enumerations} "
+                  f"({stats.enum_values} values)")
         print(f"Total relationships:  {stats.total_relationships}")
         for warning in ontology.warnings:
             print(f"note: {warning}")

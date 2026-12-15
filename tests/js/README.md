@@ -19,6 +19,16 @@ expands and second click restores the exact previous node *and* edge counts
 dimming, and their removal; every Display toggle adding and removing the right
 elements.
 
+Enumeration values have their own suite on the DCAM example, with the same
+stub: values hidden at start-up, shown on the first click and removed on the
+second (repeated ten times), `owl:oneOf` order kept, search, open-all and
+close-all.
+
+```bash
+python -m ontovis.cli examples/research_catalogue_dcam.ttl -o /tmp/dcam.html
+node tests/js/test_enum_runtime.js /tmp/dcam.html
+```
+
 ## 2. Layout — `layout_probe.js`
 
 Boots an export with the **real** vis-network inside jsdom (canvas and element

@@ -44,9 +44,13 @@ _TOKEN_MAP: dict[str, tuple[str, ...]] = {
     "--dt-fill": ("datatype", "fill"),
     "--dt-border": ("datatype", "border"),
     "--dt-font": ("datatype", "font"),
+    "--enum-fill": ("enum", "fill"),
+    "--enum-border": ("enum", "border"),
+    "--enum-font": ("enum", "font"),
     "--edge": ("edge", "object"),
     "--edge-subclass": ("edge", "subclass"),
     "--edge-attr": ("edge", "attribute"),
+    "--edge-enum": ("edge", "enum"),
 }
 
 

@@ -2,7 +2,7 @@
 
 An interactive exploration tool for OWL/RDFS ontologies. Give it a `.ttl` file
 and it draws the classes, the object properties between them and — on demand —
-the datatype properties hanging off each class. It searches, it traces routes
+the datatype properties and enumeration values hanging off each class. It searches, it traces routes
 between classes, and it exports the whole thing as a single interactive HTML
 file that works without Python.
 
@@ -104,9 +104,13 @@ as an `owl:Restriction` — and produces an equally complete graph.
 
 `examples/research_catalogue_dcam.ttl` uses a third style: no `rdfs:domain` or
 `rdfs:range` at all, only `dcam:domainIncludes` / `dcam:rangeIncludes`, often
-with several values each. It opens as 10 classes joined by 12 property edges
+with several values each. It opens as 12 classes joined by 15 property edges
 and 5 subclass links. Selecting an edge reports that it was asserted with
-`dcam:domainIncludes` / `dcam:rangeIncludes`.
+`dcam:domainIncludes` / `dcam:rangeIncludes`. It also has two enumerations:
+click **Publication Status** to fan out *Draft, In review, Preprint,
+Published, Retracted* as green ovals, and **Access Level** for
+*Open, Embargoed, Restricted, Closed* (an `owl:oneOf` list, shown in its
+declared order). Click the class again and they disappear.
 
 ## 4. Project structure
 
@@ -134,7 +138,7 @@ ontology-visualiser/
 │       ├── sidebar.py  state.py  theme.py     Streamlit shell
 └── tests/
     ├── test_ontovis.py                 pytest: parsing, paths, export
-    └── js/                             jsdom: viewer interaction logic
+    └── js/                             jsdom: viewer interaction logic (+ enums)
 ```
 
 Layer rule: `parsing` knows nothing about graphs, `graphmodel` knows nothing
@@ -200,6 +204,22 @@ chains and tagged with the class that declared them, so **Company** shows
 against. Properties with no usable domain are not dropped: they go into an
 "unplaced" list that stays searchable, and the sidebar says how many there are.
 
+**Enumeration values** are the permitted values of a class. Two patterns are
+recognised:
+
+| Source in the TTL | Shown as values of `Status` |
+|---|---|
+| `:Draft a :Status . :Final a :Status .` (DCAM / schema.org style) | Draft, Final — sorted by label |
+| `:Status owl:oneOf ( :Low :Medium :High )`, or the same list inside `owl:equivalentClass [ … ]` | Low, Medium, High — in list order |
+
+Literals in an `owl:oneOf` list (`( "S" "M" "L" )`) are shown in quotes.
+Anything that is itself a class or a property is never taken for a value, and
+values are not inherited by subclasses. They behave like attributes: hidden at
+start-up, shown when the class is clicked, hidden on the second click, listed
+in the Selection panel and searchable. At most 40 are drawn per class
+(`layout.enum_max_nodes` in `styling.py`); the Selection panel always lists
+all of them.
+
 Labels prefer `rdfs:label`, then `skos:prefLabel`, then `dcterms:title`, then
 the URI's local name, with language preference for `en`. Unparseable input
 raises `OntologyParseError` carrying a message meant for humans; the app shows
@@ -236,7 +256,7 @@ before the layout freezes again.
 
 Visual encoding is carried by shape *and* colour, never colour alone: classes
 are rounded boxes in cool blue, datatype properties are ochre diamonds, object
-properties are solid labelled arrows, subclass links are dashed arrows pointing
+properties are solid labelled arrows, enumeration values are green ovals, subclass links are dashed arrows pointing
 at the parent, restriction-derived links are dotted. Selection adds a thick
 teal outline plus a glow; the path is crimson and thickened while everything
 off it is muted. All tokens live in `graphmodel/styling.py` and are injected
@@ -320,11 +340,14 @@ readers.
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q                                   # 38 checks: parsing, paths, export
+pytest -q                                   # 44 checks: parsing, paths, export
 
 npm install jsdom vis-network
 python -m ontovis.cli examples/valuation.ttl -o /tmp/viewer.html
 node tests/js/test_viewer_runtime.js /tmp/viewer.html        # interaction logic
+
+python -m ontovis.cli examples/research_catalogue_dcam.ttl -o /tmp/dcam.html
+node tests/js/test_enum_runtime.js /tmp/dcam.html            # enumeration values
 
 python -m ontovis.cli examples/valuation.ttl -o /tmp/probe.html \
   --embed-vis node_modules/vis-network/standalone/umd/vis-network.min.js
@@ -354,5 +377,7 @@ the stabilised coordinates for offline inspection.
   but at very high density hiding them (Display ▸ Labels on links) reads better.
 * Reasoning is not performed. Only asserted axioms and directly readable
   restrictions are shown — no inferred subsumption, no property chains.
-* Individuals (`owl:NamedIndividual`) are outside the scope: this is a schema
-  explorer, not an instance browser.
+* Individuals are shown only as the enumeration values of their class; there
+  is no instance browser (no individual-to-individual links or property
+  values). In an ontology that also carries a lot of instance data, every
+  typed instance will show up as a value of its class.

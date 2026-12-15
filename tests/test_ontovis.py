@@ -290,11 +290,11 @@ def dcam_ontology():
 
 def test_dcam_example_is_fully_connected(dcam_ontology):
     stats = dcam_ontology.statistics
-    assert stats.classes == 10
-    assert stats.object_properties == 7
+    assert stats.classes == 12
+    assert stats.object_properties == 9
     assert stats.datatype_properties == 7
     assert stats.subclass_relations == 5
-    assert stats.object_relations == 12
+    assert stats.object_relations == 15
     assert dcam_ontology.unattached_properties == []
 
 
@@ -380,3 +380,91 @@ def test_rdfs_and_dcam_can_be_mixed_on_one_property():
         ("B", RelationOrigin.DOMAIN_RANGE),
         ("C", RelationOrigin.DOMAIN_INCLUDES),
     }
+
+
+# --------------------------------------------------------------------- #
+# Enumerations
+# --------------------------------------------------------------------- #
+def test_enum_values_from_typed_individuals(dcam_ontology):
+    status = dcam_ontology.classes[RC + "PublicationStatus"]
+    assert [v.label for v in status.enum_values] == [
+        "Draft", "In review", "Preprint", "Published", "Retracted"
+    ]
+    assert all(v.source == "individual" for v in status.enum_values)
+    retracted = next(v for v in status.enum_values if v.label == "Retracted")
+    assert retracted.comment == "Withdrawn after publication."
+    assert retracted.curie == "rc:Retracted"
+
+
+def test_enum_values_from_one_of_keep_list_order(dcam_ontology):
+    access = dcam_ontology.classes[RC + "AccessLevel"]
+    assert [v.label for v in access.enum_values] == ["Open", "Embargoed", "Restricted", "Closed"]
+    assert all(v.source == "oneOf" for v in access.enum_values)
+
+
+def test_enum_individuals_are_not_classes_and_classes_without_values_have_none(dcam_ontology):
+    assert RC + "Draft" not in dcam_ontology.classes
+    assert RC + "Open" not in dcam_ontology.classes
+    assert dcam_ontology.classes[RC + "Publication"].enum_values == []
+    stats = dcam_ontology.statistics
+    assert (stats.enumerations, stats.enum_values) == (2, 9)
+
+
+def test_enum_values_reach_the_payload_and_search_index(dcam_ontology):
+    payload = build_payload(dcam_ontology)
+    status = next(c for c in payload["classes"] if c["label"] == "Publication Status")
+    assert [e["label"] for e in status["enums"]][:2] == ["Draft", "In review"]
+    assert status["enums"][0]["id"] == RC + "PublicationStatus|enum|" + RC + "Draft"
+    assert all(c["enums"] == [] for c in payload["classes"] if c["label"] == "Publication")
+    assert payload["stats"]["enumValues"] == 9
+
+    hits = [e for e in build_search_index(dcam_ontology) if e["kind"] == "enumValue"]
+    assert len(hits) == 9
+    retracted = next(e for e in hits if e["label"] == "Retracted")
+    assert retracted["owner"] == RC + "PublicationStatus"
+    assert retracted["target"] == RC + "PublicationStatus|enum|" + RC + "Retracted"
+
+
+def test_enum_patterns_and_exclusions():
+    turtle = """
+    @prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    @prefix owl:  <http://www.w3.org/2002/07/owl#> .
+    @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+    @prefix ex:   <http://example.org/e#> .
+
+    ex:Priority a owl:Class ; owl:oneOf ( ex:Low ex:Medium ex:High ) .
+    ex:Low a owl:NamedIndividual , ex:Priority .     # in both forms: listed once
+
+    ex:Size a owl:Class ;
+        owl:equivalentClass [ a owl:Class ; owl:oneOf ( "S" "M" "L" ) ] .
+
+    ex:Colour a owl:Class .
+    ex:Red a ex:Colour .
+    ex:Green a ex:Colour .
+    ex:Shade a owl:Class ; rdfs:subClassOf ex:Colour .   # a class, not a value
+    ex:hue a owl:DatatypeProperty , ex:Colour .           # a property, not a value
+    ex:DarkColour a owl:Class ; rdfs:subClassOf ex:Colour .
+    """
+    ontology = parse_ontology(turtle)
+    classes = {c.label: c for c in ontology.classes.values()}
+
+    priority = classes["Priority"].enum_values
+    assert [v.label for v in priority] == ["Low", "Medium", "High"]
+    assert priority[0].source == "oneOf"
+
+    size = classes["Size"].enum_values
+    assert [v.label for v in size] == ["S", "M", "L"]
+    assert all(v.uri is None for v in size)
+
+    assert [v.label for v in classes["Colour"].enum_values] == ["Green", "Red"]
+    # values belong to their class, not to its subclasses
+    assert classes["DarkColour"].enum_values == []
+    assert "Red" not in classes
+
+
+def test_ontologies_without_enumerations_are_unchanged(ontology):
+    assert all(c.enum_values == [] for c in ontology.classes.values())
+    assert ontology.statistics.enum_values == 0
+    html = render_html(ontology)
+    assert '"enums": []' in html or '"enums":[]' in html

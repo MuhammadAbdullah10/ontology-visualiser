@@ -44,11 +44,20 @@ THEME: dict[str, Any] = {
         "font": "#6B4310",
         "hoverFill": "#F6E1BC",
     },
+    # Enumeration values: a third, green hue, and a pill shape so the
+    # distinction never rests on colour alone.
+    "enum": {
+        "fill": "#E2F1E6",
+        "border": "#3D8058",
+        "font": "#1F4D31",
+        "hoverFill": "#D2EADA",
+    },
     "edge": {
         "object": "#8697A6",
         "objectLabel": "#4A5C6B",
         "subclass": "#8E86B8",
         "attribute": "#C9A26B",
+        "enum": "#7FB08F",
         "dim": "#D5DDE3",
     },
 }
@@ -86,6 +95,9 @@ NETWORK_OPTIONS: dict[str, Any] = {
         "attribute_min_spacing": 74,      # chord distance between neighbours
         "attribute_stagger": 38,          # every other one pushed out a row
         "attribute_max_radius": 520,
+        # More values than this are listed in the Selection panel but not
+        # drawn, so a class with hundreds of instances stays readable.
+        "enum_max_nodes": 40,
     },
 }
 

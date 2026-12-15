@@ -16,7 +16,8 @@
   --accent:#0E7C86; --path:#C0405E; --warn:#B4741E;
   --class-fill:#DCE9F5; --class-border:#2A6294; --class-font:#12354F;
   --dt-fill:#FAECD4; --dt-border:#B4741E; --dt-font:#6B4310;
-  --edge:#8697A6; --edge-subclass:#8E86B8; --edge-attr:#C9A26B;
+  --enum-fill:#E2F1E6; --enum-border:#3D8058; --enum-font:#1F4D31;
+  --edge:#8697A6; --edge-subclass:#8E86B8; --edge-attr:#C9A26B; --edge-enum:#7FB08F;
   --radius:8px;
   --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
@@ -165,6 +166,7 @@ select:focus{border-color:var(--accent);outline:none}
 .glyph.dt{background:var(--dt-fill);border:1.4px solid var(--dt-border);transform:rotate(45deg);width:9px;height:9px;margin:1px 1px 0}
 .glyph.op{border:none;height:0;border-top:2px solid var(--edge);margin-top:8px;width:13px}
 .glyph.sub{border:none;height:0;border-top:2px dashed var(--edge-subclass);margin-top:8px;width:13px}
+.glyph.enum{background:var(--enum-fill);border:1.4px solid var(--enum-border);border-radius:50%;width:13px;height:9px;margin-top:2px}
 .glyph.attr-edge{border:none;height:0;border-top:2px dotted var(--edge-attr);margin-top:8px;width:13px}
 .glyph.restr{border:none;height:0;border-top:2px dotted var(--edge);margin-top:8px;width:13px}
 
@@ -173,6 +175,7 @@ select:focus{border-color:var(--accent);outline:none}
 .legend-item .sw{flex:0 0 26px;display:flex;justify-content:center;padding-top:2px}
 .legend-item b{font-weight:550;color:var(--ink)}
 .sw-node{width:22px;height:14px;background:var(--class-fill);border:1.5px solid var(--class-border);border-radius:4px}
+.sw-enum{width:20px;height:12px;background:var(--enum-fill);border:1.5px solid var(--enum-border);border-radius:50%;margin-top:1px}
 .sw-dt{width:12px;height:12px;background:var(--dt-fill);border:1.5px solid var(--dt-border);transform:rotate(45deg);margin-top:2px}
 .sw-sel{width:22px;height:14px;background:var(--class-fill);border:2.5px solid var(--accent);border-radius:4px;
   box-shadow:0 0 0 3px rgba(14,124,134,.18)}
@@ -199,6 +202,8 @@ select:focus{border-color:var(--accent);outline:none}
 .attr-line:last-child{border-bottom:none}
 .attr-line .t{font-family:var(--mono);font-size:11px;color:var(--warn);white-space:nowrap}
 .attr-line.inh .n{color:var(--muted)}
+.attr-line.enum .n{color:var(--enum-font)}
+.attr-line.enum .t{color:var(--enum-border)}
 .tag{
   display:inline-block;font-size:10px;font-family:var(--mono);color:var(--muted);
   border:1px solid var(--hairline);border-radius:3px;padding:0 4px;margin-left:6px;vertical-align:1px;
@@ -317,7 +322,7 @@ div.vis-tooltip{
       <button class="btn ghost rail-toggle" id="btn-rail" aria-label="Show or hide the side panel">Panels</button>
       <div class="searchbox">
         <span class="glass" aria-hidden="true"></span>
-        <input id="search" type="search" placeholder="Search classes, relationships, attributes"
+        <input id="search" type="search" placeholder="Search classes, relationships, attributes, values"
                autocomplete="off" spellcheck="false" aria-label="Search the ontology">
         <kbd>/</kbd>
       </div>
@@ -334,7 +339,7 @@ div.vis-tooltip{
       <section class="panel" id="panel-details">
         <h2 class="eyebrow">Selection</h2>
         <div id="details">
-          <p class="hint">Nothing selected. Click a class to open its attributes, or click a relationship to inspect it.</p>
+          <p class="hint">Nothing selected. Click a class to open its attributes and enumeration values, or click a relationship to inspect it.</p>
         </div>
       </section>
 
@@ -386,7 +391,7 @@ div.vis-tooltip{
         <label class="check"><input type="checkbox" id="opt-physics">
           <span>Keep layout physics running</span></label>
         <div class="row" style="margin-top:10px">
-          <button class="btn" id="btn-expand-all">Open all attributes</button>
+          <button class="btn" id="btn-expand-all">Open all classes</button>
           <button class="btn" id="btn-collapse-all">Close all</button>
         </div>
       </section>
@@ -398,6 +403,8 @@ div.vis-tooltip{
           <span><b>Class</b> — rounded box</span></div>
         <div class="legend-item"><span class="sw"><span class="sw-dt"></span></span>
           <span><b>Datatype property</b> — diamond, shown when a class is opened</span></div>
+        <div class="legend-item"><span class="sw"><span class="sw-enum"></span></span>
+          <span><b>Enumeration value</b> — green oval, shown when a class is opened</span></div>
         <div class="legend-item"><span class="sw"><span class="sw-line"></span></span>
           <span><b>Object property</b> — solid arrow, labelled with the property</span></div>
         <div class="legend-item"><span class="sw"><span class="sw-dash"></span></span>
@@ -443,7 +450,7 @@ div.vis-tooltip{
 
       <div class="stage-hint" id="stage-hint">
         <button id="hint-close" aria-label="Dismiss">×</button>
-        <b>Click a class</b> to open its attributes; click it again to close them.
+        <b>Click a class</b> to open its attributes and enumeration values; click it again to close them.
         Drag to move nodes, scroll to zoom, press <b>/</b> to search, <b>Esc</b> to clear.
       </div>
 
@@ -508,7 +515,7 @@ window.__ONTOLOGY_PAYLOAD__ = null;
 
   var state = {
     expanded: new Set(),
-    selection: null,               // {type:"class"|"attribute"|"relation", id}
+    selection: null,               // {type:"class"|"attribute"|"enum"|"relation", id}
     path: null,                    // {nodes:Set, edges:Set, steps:[...]}
     paths: [],
     activePathIndex: -1,
@@ -540,12 +547,16 @@ window.__ONTOLOGY_PAYLOAD__ = null;
    * ---------------------------------------------------------------- */
   function classNode(cls) {
     var attrs = cls.datatypes ? cls.datatypes.length : 0;
+    var enums = cls.enums ? cls.enums.length : 0;
+    var parts = [];
+    if (attrs) parts.push(attrs + " attribute" + (attrs === 1 ? "" : "s"));
+    if (enums) parts.push(enums + " enumeration value" + (enums === 1 ? "" : "s"));
     return {
       id: cls.id,
       group: "class",
       label: cls.label,
       title: plain(cls.curie + (cls.comment ? "\n\n" + cls.comment : "") +
-             (attrs ? "\n\n" + attrs + " attribute" + (attrs === 1 ? "" : "s") + " — click to open" : "")),
+             (parts.length ? "\n\n" + parts.join(", ") + " — click to open" : "")),
       shape: "box",
       shapeProperties: {borderRadius: 6},
       margin: {top: 10, bottom: 10, left: 14, right: 14},
@@ -600,6 +611,46 @@ window.__ONTOLOGY_PAYLOAD__ = null;
     };
   }
 
+  function enumLabel(value) {
+    return value.uri ? value.label : "\u201C" + value.label + "\u201D";
+  }
+
+  function enumNode(cls, value, position) {
+    return {
+      id: value.id,
+      group: "enum",
+      owner: cls.id,
+      label: enumLabel(value),
+      title: plain(value.curie + "\nvalue of " + cls.label +
+             (value.source === "oneOf" ? " (owl:oneOf)" : "") +
+             (value.comment ? "\n\n" + value.comment : "")),
+      shape: "ellipse",
+      widthConstraint: {maximum: 150},
+      margin: {top: 7, bottom: 7, left: 10, right: 10},
+      borderWidth: 1.4,
+      x: position.x, y: position.y,
+      font: {size: 13, face: "Inter, Segoe UI, Helvetica, Arial, sans-serif",
+             color: THEME.enum.font},
+      color: {background: THEME.enum.fill, border: THEME.enum.border,
+              highlight: {background: THEME.enum.hoverFill, border: THEME.accent},
+              hover: {background: THEME.enum.hoverFill, border: THEME.enum.border}}
+    };
+  }
+
+  function enumEdge(classId, value) {
+    return {
+      id: "enum::" + value.id,
+      from: classId, to: value.id,
+      group: "enum",
+      owner: classId,
+      dashes: [1, 4],
+      width: 1,
+      smooth: false,
+      arrows: {to: {enabled: false}},
+      color: {color: THEME.edge.enum, opacity: 0.9}
+    };
+  }
+
   function relationEdge(rel) {
     var isSub = rel.kind === "subclass";
     var isRestriction = rel.origin === "restriction";
@@ -641,7 +692,7 @@ window.__ONTOLOGY_PAYLOAD__ = null;
   function selectedClassId() {
     if (!state.selection) return null;
     if (state.selection.type === "class") return state.selection.id;
-    if (state.selection.type === "attribute") {
+    if (state.selection.type === "attribute" || state.selection.type === "enum") {
       var node = nodes.get(state.selection.id);
       return node ? node.owner : null;
     }
@@ -660,12 +711,14 @@ window.__ONTOLOGY_PAYLOAD__ = null;
       var selected = state.selection && state.selection.id === node.id;
       var hit = state.searchHits.has(node.id);
       var isNeighbour = neighbours && neighbours.has(node.id);
-      var base = node.group === "class" ? THEME.class : THEME.datatype;
+      var base = node.group === "class" ? THEME.class
+               : (node.group === "enum" ? THEME.enum : THEME.datatype);
 
       var border = base.border, background = base.fill, width = node.group === "class" ? 1.6 : 1.4;
       var shadow = false;
       if (dim) {
-        border = THEME.edge.dim; background = node.group === "class" ? "#EEF2F5" : "#F6F2EA";
+        border = THEME.edge.dim;
+        background = node.group === "class" ? "#EEF2F5" : (node.group === "enum" ? "#EEF4F0" : "#F6F2EA");
       } else if (inPath) {
         border = THEME.path; width = 3; shadow = true;
       }
@@ -681,7 +734,7 @@ window.__ONTOLOGY_PAYLOAD__ = null;
         color: {background: background, border: border,
                 highlight: {background: background, border: THEME.accent},
                 hover: {background: background, border: border}},
-        font: {color: dim ? THEME.muted : (node.group === "class" ? THEME.class.font : THEME.datatype.font)},
+        font: {color: dim ? THEME.muted : base.font},
         shadow: shadow
           ? {enabled: true, size: 12, x: 0, y: 0,
              color: (inPath && !selected) ? "rgba(192,64,94,.30)" : "rgba(14,124,134,.28)"}
@@ -698,9 +751,11 @@ window.__ONTOLOGY_PAYLOAD__ = null;
       var selected = state.selection && state.selection.type === "relation" &&
                      state.selection.id === edge.id;
       var isSub = edge.group === "subclass";
+      var isChild = edge.group === "attribute" || edge.group === "enum";
       var colour = edge.group === "attribute" ? THEME.edge.attribute
+                 : edge.group === "enum" ? THEME.edge.enum
                  : (isSub ? THEME.edge.subclass : THEME.edge.object);
-      var width = edge.group === "attribute" ? 1 : 1.4;
+      var width = isChild ? 1 : 1.4;
 
       if (dim) { colour = THEME.edge.dim; }
       if (inPath) { colour = THEME.path; width = 3.2; }
@@ -736,14 +791,32 @@ window.__ONTOLOGY_PAYLOAD__ = null;
     });
   }
 
+  /* Everything that fans out of a class when it is opened: its attributes
+     first, then its enumeration values (capped, so a class with hundreds of
+     instances stays readable — the full list is always in the Selection
+     panel). */
+  function childrenFor(cls) {
+    var items = attributesFor(cls).map(function (a) { return {kind: "attribute", item: a}; });
+    var limit = (NETOPT.layout || {}).enum_max_nodes || 40;
+    (cls.enums || []).slice(0, limit).forEach(function (e) {
+      items.push({kind: "enum", item: e});
+    });
+    return items;
+  }
+
   function expandClass(id, options) {
     options = options || {};
     var cls = classById.get(id);
     if (!cls || state.expanded.has(id)) return false;
-    var attrs = attributesFor(cls);
+    var attrs = childrenFor(cls);
     if (!attrs.length) {
-      if (!options.silent) toast(cls.label + " has no datatype properties in this ontology");
+      if (!options.silent) toast(cls.label + " has no attributes or enumeration values in this ontology");
       return false;
+    }
+    var enumLimit = (NETOPT.layout || {}).enum_max_nodes || 40;
+    if (!options.silent && (cls.enums || []).length > enumLimit) {
+      toast("Showing " + enumLimit + " of " + cls.enums.length +
+            " values — the full list is in the Selection panel");
     }
     var layout = NETOPT.layout || {};
     var positions = network.getPositions() || {};
@@ -779,14 +852,20 @@ window.__ONTOLOGY_PAYLOAD__ = null;
     var facing = fan.angle;
 
     var newNodes = [], newEdges = [];
-    attrs.forEach(function (attr, i) {
+    attrs.forEach(function (child, i) {
       var angle = facing + start + stepAngle * i;
       var radius = ring + (i % 2) * (layout.attribute_stagger || 38);
-      newNodes.push(attributeNode(cls, attr, {
+      var position = {
         x: origin.x + radius * Math.cos(angle),
         y: origin.y + radius * Math.sin(angle)
-      }));
-      newEdges.push(attributeEdge(id, attr));
+      };
+      if (child.kind === "enum") {
+        newNodes.push(enumNode(cls, child.item, position));
+        newEdges.push(enumEdge(id, child.item));
+      } else {
+        newNodes.push(attributeNode(cls, child.item, position));
+        newEdges.push(attributeEdge(id, child.item));
+      }
     });
     nodes.add(newNodes);
     edges.add(newEdges);
@@ -834,8 +913,9 @@ window.__ONTOLOGY_PAYLOAD__ = null;
   function collapseClass(id) {
     if (!state.expanded.has(id)) return false;
     var deadNodes = [], deadEdges = [];
-    nodes.forEach(function (n) { if (n.group === "attribute" && n.owner === id) deadNodes.push(n.id); });
-    edges.forEach(function (e) { if (e.group === "attribute" && e.owner === id) deadEdges.push(e.id); });
+    var owned = function (x) { return (x.group === "attribute" || x.group === "enum") && x.owner === id; };
+    nodes.forEach(function (n) { if (owned(n)) deadNodes.push(n.id); });
+    edges.forEach(function (e) { if (owned(e)) deadEdges.push(e.id); });
     deadNodes.forEach(function (i) { sig.delete(i); });
     deadEdges.forEach(function (i) { sig.delete(i); });
     edges.remove(deadEdges);
@@ -895,13 +975,14 @@ window.__ONTOLOGY_PAYLOAD__ = null;
   function renderDetails() {
     var host = $("details");
     if (!state.selection) {
-      host.innerHTML = '<p class="hint">Nothing selected. Click a class to open its attributes, ' +
-                       'or click a relationship to inspect it.</p>';
+      host.innerHTML = '<p class="hint">Nothing selected. Click a class to open its attributes and ' +
+                       'enumeration values, or click a relationship to inspect it.</p>';
       return;
     }
     if (state.selection.type === "class") return renderClassDetails(classById.get(state.selection.id));
     if (state.selection.type === "relation") return renderRelationDetails(relationById.get(state.selection.id));
     var node = nodes.get(state.selection.id);
+    if (node && node.group === "enum") return renderEnumDetails(node);
     if (node) renderAttributeDetails(node);
   }
 
@@ -912,10 +993,14 @@ window.__ONTOLOGY_PAYLOAD__ = null;
     if (cls.comment) html += '<p class="detail-note">' + esc(cls.comment) + '</p>';
 
     var attrs = cls.datatypes || [];
-    html += '<h4 class="eyebrow" style="margin:12px 0 6px">Attributes <span class="count">' +
-            attrs.length + '</span></h4>';
+    var enums = cls.enums || [];
+    // An enumeration with no attributes skips the empty Attributes heading.
+    if (attrs.length || !enums.length) {
+      html += '<h4 class="eyebrow" style="margin:12px 0 6px">Attributes <span class="count">' +
+              attrs.length + '</span></h4>';
+    }
     if (!attrs.length) {
-      html += '<p class="hint">No datatype properties declared.</p>';
+      if (!enums.length) html += '<p class="hint">No datatype properties declared.</p>';
     } else {
       attrs.forEach(function (a) {
         html += '<div class="attr-line' + (a.inheritedFrom ? ' inh' : '') + '">' +
@@ -923,8 +1008,22 @@ window.__ONTOLOGY_PAYLOAD__ = null;
                 (a.inheritedFrom ? '<span class="tag">inherited</span>' : '') + '</span>' +
                 '<span class="t">' + esc(a.range || "—") + '</span></div>';
       });
+    }
+
+    if (enums.length) {
+      html += '<h4 class="eyebrow" style="margin:14px 0 6px">Enumeration values <span class="count">' +
+              enums.length + '</span></h4>';
+      enums.forEach(function (e) {
+        html += '<div class="attr-line enum"><span class="n">' + esc(enumLabel(e)) + '</span>' +
+                '<span class="t">' + esc(e.uri ? e.curie : "literal") + '</span></div>';
+      });
+    }
+
+    if (attrs.length || enums.length) {
+      var what = attrs.length && enums.length ? "attributes & values"
+               : (attrs.length ? "attributes" : "values");
       html += '<div class="row" style="margin-top:9px"><button class="btn" id="btn-toggle-attrs">' +
-              (state.expanded.has(cls.id) ? "Close attributes" : "Open attributes") + '</button></div>';
+              (state.expanded.has(cls.id) ? "Close " : "Open ") + what + '</button></div>';
     }
 
     var outgoing = PAYLOAD.relations.filter(function (r) { return r.source === cls.id; });
@@ -994,6 +1093,24 @@ window.__ONTOLOGY_PAYLOAD__ = null;
     $("btn-goto-owner").onclick = function () { select({type: "class", id: owner.id}, {focus: true}); };
   }
 
+  function renderEnumDetails(node) {
+    var owner = classById.get(node.owner) || {label: node.owner};
+    var value = null;
+    (owner.enums || []).forEach(function (e) { if (e.id === node.id) value = e; });
+    if (!value) return;
+    var html = '<h3 class="detail-title">' + esc(enumLabel(value)) + '</h3>' +
+               '<p class="detail-uri">' + esc(value.curie) + '</p>' +
+               '<p class="detail-note">Enumeration value of <b>' + esc(owner.label) + '</b>, ' +
+               (value.source === "oneOf"
+                 ? 'listed in its <code style="font-family:var(--mono)">owl:oneOf</code>.'
+                 : 'declared as an instance with <code style="font-family:var(--mono)">rdf:type</code>.') +
+               '</p>';
+    if (value.comment) html += '<p class="detail-note">' + esc(value.comment) + '</p>';
+    html += '<div class="row"><button class="btn" id="btn-goto-owner">Go to ' + esc(owner.label) + '</button></div>';
+    $("details").innerHTML = html;
+    $("btn-goto-owner").onclick = function () { select({type: "class", id: owner.id}, {focus: true}); };
+  }
+
   function renderRelationDetails(rel) {
     if (!rel) return;
     var source = classById.get(rel.source) || {label: rel.source};
@@ -1030,7 +1147,8 @@ window.__ONTOLOGY_PAYLOAD__ = null;
   var GROUPS = [
     {kind: "class", title: "Classes", glyph: "cls"},
     {kind: "objectProperty", title: "Object properties", glyph: "op"},
-    {kind: "datatypeProperty", title: "Datatype properties", glyph: "dt"}
+    {kind: "datatypeProperty", title: "Datatype properties", glyph: "dt"},
+    {kind: "enumValue", title: "Enumeration values", glyph: "enum"}
   ];
 
   function runSearch(query) {
@@ -1099,6 +1217,16 @@ window.__ONTOLOGY_PAYLOAD__ = null;
       expandClass(match.owner, {silent: true});
       state.searchHits.add(match.target);
       select({type: "attribute", id: match.target}, {focus: true, keepSearchHits: true, scale: 1.3});
+    } else if (match.kind === "enumValue") {
+      expandClass(match.owner, {silent: true});
+      if (nodes.get(match.target)) {
+        state.searchHits.add(match.target);
+        select({type: "enum", id: match.target}, {focus: true, keepSearchHits: true, scale: 1.3});
+      } else {
+        // Beyond the drawing cap: show the owning class, whose panel lists it.
+        state.searchHits.add(match.owner);
+        select({type: "class", id: match.owner}, {focus: true, keepSearchHits: true, scale: 1.25});
+      }
     } else {
       var ids = (match.edgeIds || []).filter(function (id) { return !!edges.get(id); });
       if (!ids.length) {
@@ -1293,7 +1421,7 @@ window.__ONTOLOGY_PAYLOAD__ = null;
     var wantedIds = new Set(wanted.map(function (r) { return r.id; }));
     var remove = [];
     edges.forEach(function (e) {
-      if (e.group === "attribute") return;
+      if (e.group === "attribute" || e.group === "enum") return;
       if (!wantedIds.has(e.id)) remove.push(e.id);
     });
     remove.forEach(function (id) { sig.delete(id); });
@@ -1319,6 +1447,7 @@ window.__ONTOLOGY_PAYLOAD__ = null;
       statRow("Datatype properties", stats.datatypeProperties) +
       statRow("Subclass relations", stats.subclassRelations) +
       statRow("Object relations", stats.objectRelations) +
+      (stats.enumValues ? statRow("Enumeration values", stats.enumValues) : "") +
       statRow("Total relationships", stats.totalRelationships, true);
 
     var warnings = (meta.warnings || []);
@@ -1407,9 +1536,9 @@ window.__ONTOLOGY_PAYLOAD__ = null;
       PAYLOAD.classes.forEach(function (c) { if (expandClass(c.id, {silent: true})) opened++; });
       if (opened) {
         relax(180);
-        toast("Opened attributes on " + opened + " class" + (opened === 1 ? "" : "es"));
+        toast("Opened " + opened + " class" + (opened === 1 ? "" : "es"));
       } else {
-        toast("No classes have datatype properties");
+        toast("No classes have attributes or enumeration values");
       }
     };
     $("btn-collapse-all").onclick = function () {
@@ -1570,14 +1699,14 @@ window.__ONTOLOGY_PAYLOAD__ = null;
           toggleClass(id);
           select({type: "class", id: id});
         } else {
-          select({type: "attribute", id: id});
+          select({type: node.group === "enum" ? "enum" : "attribute", id: id});
         }
         return;
       }
       if (params.edges.length) {
         var edge = edges.get(params.edges[0]);
-        if (edge && edge.group === "attribute") {
-          select({type: "attribute", id: edge.to});
+        if (edge && (edge.group === "attribute" || edge.group === "enum")) {
+          select({type: edge.group, id: edge.to});
         } else if (edge) {
           select({type: "relation", id: edge.id});
         }

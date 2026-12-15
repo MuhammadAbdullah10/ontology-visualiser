@@ -21,6 +21,9 @@ different styles, so instead of assuming one shape we collect evidence:
   Valuation" only as a restriction.
 * Class expressions (``owl:unionOf`` / ``owl:intersectionOf``) are unfolded so
   a property with a union domain produces one relation per member.
+* **Enumerations** -- the permitted values of a class -- are read from an
+  ``owl:oneOf`` list on the class (directly or through ``owl:equivalentClass``)
+  and from named individuals typed with the class (``ex:Draft a ex:Status``).
 
 Anything that cannot be interpreted is skipped and recorded in
 ``Ontology.warnings`` rather than raising.
@@ -38,6 +41,7 @@ from rdflib.term import Node
 
 from .models import (
     DatatypeProperty,
+    EnumValue,
     Ontology,
     OntologyClass,
     OntologyParseError,
@@ -244,6 +248,9 @@ class OntologyParser:
         # 7. Inherited attributes ---------------------------------------
         if self.include_inherited_attributes:
             self._propagate_inherited_attributes(ontology)
+
+        # 8. Enumeration values -----------------------------------------
+        self._attach_enum_values(graph, ontology, class_uris, object_props | datatype_props)
 
         if ontology.unattached_properties:
             ontology.warnings.append(
@@ -575,6 +582,95 @@ class OntologyParser:
         for cls in ontology.classes.values():
             cls.datatype_properties.sort(key=lambda p: p.label.lower())
         return attached
+
+    # ------------------------------------------------------------------ #
+    # Enumerations
+    # ------------------------------------------------------------------ #
+    def _attach_enum_values(
+        self,
+        graph: Graph,
+        ontology: Ontology,
+        class_uris: set[URIRef],
+        property_uris: set[URIRef],
+    ) -> None:
+        """Give each class the values it enumerates.
+
+        Two patterns are recognised:
+
+        * ``ex:Status owl:oneOf (ex:Draft ex:Final)`` -- also when the list
+          sits inside ``owl:equivalentClass [ owl:oneOf (...) ]``.  List order
+          is kept, because it is usually meaningful (Low, Medium, High).
+        * ``ex:Draft a ex:Status`` -- named individuals typed with the class,
+          the usual style in DCAM / schema.org vocabularies.  Shown sorted by
+          label after any ``owl:oneOf`` members.
+
+        Values are not inherited by subclasses: a member of ``Status`` is not
+        a member of every subclass of ``Status``.
+        """
+        not_individuals: set[Node] = set(class_uris) | set(property_uris)
+        for schema_type in (
+            OWL.Class, RDFS.Class, OWL.Restriction, OWL.Ontology, RDFS.Datatype,
+            RDF.Property, OWL.ObjectProperty, OWL.DatatypeProperty,
+            OWL.AnnotationProperty, OWL.FunctionalProperty,
+            OWL.TransitiveProperty, OWL.SymmetricProperty,
+        ):
+            not_individuals.update(graph.subjects(RDF.type, schema_type))
+        for predicate in _DOMAIN_PREDICATES + _RANGE_PREDICATES:
+            not_individuals.update(graph.subjects(predicate, None))
+
+        for cls_uri in sorted(class_uris, key=str):
+            cls = ontology.classes.get(str(cls_uri))
+            if cls is None:
+                continue
+            values: dict[str, EnumValue] = {}
+
+            # 1. owl:oneOf lists, in order.
+            holders: list[Node] = [cls_uri]
+            holders.extend(
+                t for t in graph.objects(cls_uri, OWL.equivalentClass) if isinstance(t, BNode)
+            )
+            for holder in holders:
+                for collection in graph.objects(holder, OWL.oneOf):
+                    for member in self._collection_members(collection):
+                        value = self._enum_value(member, source="oneOf")
+                        if value is not None and value.key not in values:
+                            values[value.key] = value
+
+            # 2. Individuals typed with the class.
+            typed = []
+            for member in graph.subjects(RDF.type, cls_uri):
+                if not isinstance(member, URIRef) or member in not_individuals:
+                    continue
+                value = self._enum_value(member, source="individual")
+                if value is not None and value.key not in values:
+                    typed.append(value)
+            for value in sorted(typed, key=lambda v: v.label.lower()):
+                values.setdefault(value.key, value)
+
+            cls.enum_values = list(values.values())
+
+    def _enum_value(self, term: Node, *, source: str) -> Optional[EnumValue]:
+        if isinstance(term, URIRef):
+            return EnumValue(
+                key=str(term),
+                label=self._label_for(term),
+                curie=self._curie(term),
+                uri=str(term),
+                comment=self._comment_for(term),
+                source=source,
+            )
+        if isinstance(term, Literal):
+            text = str(term)
+            datatype = self._curie(term.datatype) if term.datatype else None
+            return EnumValue(
+                key=f'"{text}"' + (f"^^{term.datatype}" if term.datatype else "")
+                    + (f"@{term.language}" if term.language else ""),
+                label=text,
+                curie=f'"{text}"' + (f"^^{datatype}" if datatype else "")
+                      + (f"@{term.language}" if term.language else ""),
+                source=source,
+            )
+        return None
 
     def _datatype_range(
         self, graph: Graph, prop: URIRef
